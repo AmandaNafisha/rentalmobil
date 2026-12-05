@@ -1,3 +1,4 @@
+
 <ul class="navbar-nav bg-white sidebar accordion shadow-sm"
     id="accordionSidebar">
 
@@ -11,7 +12,6 @@
         <div class="sidebar-brand-text mx-3">
             ARTA RENTAL
         </div>
-
     </a>
 
     <hr class="sidebar-divider my-0">
@@ -44,9 +44,9 @@
 
     <li class="nav-item">
         <a class="nav-link"
-           href="<?= site_url('customer/riwayat'); ?>">
-            <i class="fas fa-history"></i>
-            <span>Riwayat Sewa</span>
+           href="<?= site_url('pembayaran'); ?>">
+            <i class="fas fa-credit-card"></i>
+            <span>Pembayaran</span>
         </a>
     </li>
 
