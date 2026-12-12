@@ -9,8 +9,7 @@ class Auth extends CI_Controller
         parent::__construct();
 
         $this->load->model('Auth_model', 'auth_model');
-        $this->load->library('session');
-        $this->load->library('form_validation');
+        $this->load->library(['session', 'form_validation']);
         $this->load->helper(['url', 'form']);
     }
 
@@ -45,38 +44,38 @@ class Auth extends CI_Controller
                 'error',
                 'Username dan password wajib diisi.'
             );
-
             redirect('auth');
             return;
         }
 
-        $user = $this->auth_model->cek_login($username, $password);
+        $user = $this->auth_model->cek_login(
+            $username,
+            $password
+        );
 
-        if ($user) {
-
-            // Membuat session login
-            $session_data = [
-                'id'       => $user->id_user,
-                'nama'     => $user->nama,
-                'username' => $user->username,
-                'role'     => $user->role,
-                'is_login' => TRUE
-            ];
-
-            $this->session->set_userdata($session_data);
-
-            // Arahkan sesuai role
-            $this->redirect_role();
-
-        } else {
-
+        if (!$user) {
             $this->session->set_flashdata(
                 'error',
                 'Username atau password salah.'
             );
-
             redirect('auth');
+            return;
         }
+
+        // Regenerate session
+        $this->session->sess_regenerate(TRUE);
+
+        $session_data = [
+            'id'       => $user->id,
+            'nama'     => $user->nama,
+            'username' => $user->username,
+            'role'     => $user->role,
+            'is_login' => TRUE
+        ];
+
+        $this->session->set_userdata($session_data);
+
+        $this->redirect_role();
     }
 
     // =========================
@@ -93,7 +92,7 @@ class Auth extends CI_Controller
     }
 
     // =========================
-    // PROSES REGISTRASI
+    // PROSES REGISTRASI CUSTOMER
     // =========================
     public function proses_register()
     {
@@ -105,13 +104,12 @@ class Auth extends CI_Controller
         $nama = trim($this->input->post('nama', TRUE));
         $username = trim($this->input->post('username', TRUE));
         $password = $this->input->post('password');
-        $password_confirm = $this->input->post('password_confirm');
 
         // Validasi nama
         $this->form_validation->set_rules(
             'nama',
             'Nama lengkap',
-            'required|trim'
+            'required|trim|max_length[100]'
         );
 
         // Validasi username
@@ -128,20 +126,19 @@ class Auth extends CI_Controller
             'required|min_length[6]'
         );
 
-        // Validasi konfirmasi password
+        // Konfirmasi password
         $this->form_validation->set_rules(
             'password_confirm',
             'Konfirmasi password',
             'required|matches[password]'
         );
 
-        // Jalankan validasi
-        if ($this->form_validation->run() == FALSE) {
+        if ($this->form_validation->run() === FALSE) {
             $this->load->view('auth/register');
             return;
         }
 
-        // Cek username sudah digunakan atau belum
+        // Periksa username
         if ($this->auth_model->cek_username($username)) {
             $this->session->set_flashdata(
                 'error',
@@ -152,44 +149,28 @@ class Auth extends CI_Controller
             return;
         }
 
-        // Data akun customer
+        // ==================================
+        // SIMPAN HANYA KE TABEL USERS
+        // TIDAK MENYIMPAN KE TABEL PELANGGAN
+        // ==================================
         $data = [
             'nama'     => $nama,
             'username' => $username,
-            'password' => $password
+            'password' => password_hash(
+                $password,
+                PASSWORD_DEFAULT
+            ),
+            'role'     => 'customer'
         ];
 
-        // Simpan akun ke database
-        if ($this->auth_model->register($data)) {
+        $hasil = $this->auth_model->register_user_only($data);
 
-            // Ambil data akun yang baru dibuat
-            $user = $this->auth_model->get_user_by_username($username);
-
-            if (!$user) {
-                $this->session->set_flashdata(
-                    'error',
-                    'Akun berhasil dibuat, tetapi data akun gagal dibaca. Silakan login.'
-                );
-
-                redirect('auth');
-                return;
-            }
-
-            // Buat session login otomatis
-$session_data = [
-    'id'       => $user->id_user,
-    'nama'     => $user->nama,
-    'username' => $user->username,
-    'role'     => $user->role,
-    'is_login' => TRUE
-];
-
-$this->session->set_userdata($session_data);
-
-// Kembali ke Home setelah registrasi
-redirect('home');
-
-        } else {
+        if ($hasil === FALSE) {
+            log_message(
+                'error',
+                'Registrasi customer gagal: ' .
+                $this->db->last_query()
+            );
 
             $this->session->set_flashdata(
                 'error',
@@ -197,7 +178,41 @@ redirect('home');
             );
 
             redirect('auth/register');
+            return;
         }
+
+        // Ambil akun yang baru dibuat
+        $user = $this->auth_model->get_user_by_id($hasil);
+
+        if (!$user) {
+            $this->session->set_flashdata(
+                'error',
+                'Akun tersimpan, tetapi data login gagal dibaca.'
+            );
+
+            redirect('auth');
+            return;
+        }
+
+        // Login otomatis
+        $this->session->sess_regenerate(TRUE);
+
+        $session_data = [
+            'id'       => $user->id,
+            'nama'     => $user->nama,
+            'username' => $user->username,
+            'role'     => $user->role,
+            'is_login' => TRUE
+        ];
+
+        $this->session->set_userdata($session_data);
+
+        $this->session->set_flashdata(
+            'success',
+            'Registrasi berhasil. Selamat datang di ARTA Rental Mobil.'
+        );
+
+        redirect('home');
     }
 
     // =========================
@@ -214,15 +229,15 @@ redirect('home');
     // REDIRECT BERDASARKAN ROLE
     // =========================
     private function redirect_role()
-{
-    $role = $this->session->userdata('role');
+    {
+        $role = $this->session->userdata('role');
 
-    if ($role === 'admin') {
-        redirect('admin');
-    } elseif ($role === 'customer') {
-        redirect('home');
-    } else {
-        redirect('auth');
+        if ($role === 'admin') {
+            redirect('admin');
+        } elseif ($role === 'customer') {
+            redirect('home');
+        } else {
+            redirect('auth');
+        }
     }
-}
 }

@@ -1,16 +1,22 @@
+
 <?php
 defined('BASEPATH') OR exit('No direct script access allowed');
 
 class Pemesanan_model extends CI_Model
 {
-    // ==========================
-    // MENGAMBIL SEMUA PEMESANAN
-    // ==========================
+    public function __construct()
+    {
+        parent::__construct();
+        $this->load->database();
+    }
+
+    // Mengambil semua data pemesanan untuk admin
     public function get_all()
     {
-        $this->db->select('
+        $this->db->select("
             p.id_pemesanan,
             p.id_pelanggan,
+            p.nama_customer,
             p.id_mobil,
             p.id_supir,
             p.tanggal_sewa,
@@ -18,15 +24,14 @@ class Pemesanan_model extends CI_Model
             p.total_harga,
             p.status,
             p.luar_kota,
-            COALESCE(NULLIF(TRIM(p.nama_customer), ""), pl.nama, "-") AS nama_customer,
+            pl.nama AS nama_pelanggan,
             pl.nik,
             pl.telepon,
             pl.alamat,
             m.merk,
             m.tipe,
-            m.plat_nomor,
-            s.nama AS nama_supir
-        ');
+            m.plat_nomor
+        ");
 
         $this->db->from('pemesanan p');
 
@@ -39,12 +44,6 @@ class Pemesanan_model extends CI_Model
         $this->db->join(
             'mobil m',
             'm.id_mobil = p.id_mobil',
-            'left'
-        );
-
-        $this->db->join(
-            'supir s',
-            's.id_supir = p.id_supir',
             'left'
         );
 
@@ -53,48 +52,29 @@ class Pemesanan_model extends CI_Model
         return $this->db->get()->result();
     }
 
-    // ==========================
-    // MENGAMBIL PEMESANAN BERDASARKAN ID
-    // ==========================
+    // Mengambil satu pemesanan
     public function get_by_id($id)
     {
-        $this->db->select('
-            p.id_pemesanan,
-            p.id_pelanggan,
-            p.id_mobil,
-            p.id_supir,
-            p.tanggal_sewa,
-            p.tanggal_kembali,
-            p.total_harga,
-            p.status,
-            p.luar_kota,
-            COALESCE(NULLIF(TRIM(p.nama_customer), ""), pl.nama, "-") AS nama_customer,
+        $this->db->select("
+            p.*,
+            pl.nama AS nama_pelanggan,
             pl.nik,
             pl.telepon,
             pl.alamat,
             m.merk,
             m.tipe,
-            m.plat_nomor,
-            s.nama AS nama_supir
-        ');
+            m.plat_nomor
+        ");
 
         $this->db->from('pemesanan p');
-
         $this->db->join(
             'pelanggan pl',
             'pl.id_pelanggan = p.id_pelanggan',
             'left'
         );
-
         $this->db->join(
             'mobil m',
             'm.id_mobil = p.id_mobil',
-            'left'
-        );
-
-        $this->db->join(
-            'supir s',
-            's.id_supir = p.id_supir',
             'left'
         );
 
@@ -103,19 +83,15 @@ class Pemesanan_model extends CI_Model
         return $this->db->get()->row();
     }
 
-    // ==========================
-    // TAMBAH PEMESANAN
-    // ==========================
-    public function insert($data)
-    {
-        return $this->db->insert('pemesanan', $data);
-    }
-
-    // ==========================
-    // UPDATE STATUS PEMESANAN
-    // ==========================
+    // Mengubah status pemesanan
     public function update_status($id, $status)
     {
+        $status_valid = ['Diproses', 'Disetujui', 'Ditolak'];
+
+        if (!in_array($status, $status_valid, true)) {
+            return false;
+        }
+
         return $this->db
             ->where('id_pemesanan', $id)
             ->update('pemesanan', [
@@ -123,13 +99,9 @@ class Pemesanan_model extends CI_Model
             ]);
     }
 
-    // ==========================
-    // HAPUS PEMESANAN
-    // ==========================
-    public function delete($id)
+    // Menghitung semua pemesanan
+    public function count_all()
     {
-        return $this->db
-            ->where('id_pemesanan', $id)
-            ->delete('pemesanan');
+        return $this->db->count_all('pemesanan');
     }
 }
